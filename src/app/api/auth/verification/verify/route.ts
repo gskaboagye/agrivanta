@@ -127,13 +127,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (selectedPurpose === "registration" && user.accountVerified === true) {
-      return NextResponse.json(
-        {
-          success: true,
-          message: "Your account is already verified.",
-        }
-      );
+    const contactAlreadyVerified =
+      selectedChannel === "email"
+        ? user.emailVerified === true
+        : user.phoneVerified === true;
+
+    if (selectedPurpose === "registration" && contactAlreadyVerified) {
+      return NextResponse.json({
+        success: true,
+        message: "This contact method is already verified.",
+        accountVerified: user.accountVerified === true,
+        verifiedChannel: selectedChannel,
+      });
     }
 
     if (
@@ -395,12 +400,19 @@ export async function POST(request: NextRequest) {
             updatedAt: now,
           };
 
+    // Account access and contact verification are separate states in MVP mode.
+    // Only the selected, previously unverified contact method is changed.
+    const contactVerificationFilter =
+      selectedChannel === "email"
+        ? { emailVerified: { $ne: true } }
+        : { phoneVerified: { $ne: true } };
+
     try {
       await session.withTransaction(async () => {
         const updateResult = await users.updateOne(
           {
             _id: user._id,
-            accountVerified: { $ne: true },
+            ...contactVerificationFilter,
           },
           { $set: verificationUpdate },
           { session }
