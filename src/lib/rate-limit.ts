@@ -71,26 +71,45 @@ export async function consumeRateLimit(input: {
   const stillActive = { $gt: ["$resetAt", now] };
 
   const db = await getDatabase();
-  const bucket = await db.collection<RateLimitDocument>("rateLimits").findOneAndUpdate(
-    { _id: key },
-    [
-      {
-        $set: {
-          count: {
-            $cond: [
-              stillActive,
-              { $add: [{ $ifNull: ["$count", 0] }, 1] },
-              1,
-            ],
+  const collection = db.collection<RateLimitDocument>("rateLimits");
+  let bucket: RateLimitDocument | null = null;
+
+  // Concurrent first requests can race while creating the same _id.
+  // Retry duplicate-key races; the next attempt updates the winning bucket.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      bucket = await collection.findOneAndUpdate(
+        { _id: key },
+        [
+          {
+            $set: {
+              count: {
+                $cond: [
+                  stillActive,
+                  { $add: [{ $ifNull: ["$count", 0] }, 1] },
+                  1,
+                ],
+              },
+              resetAt: {
+                $cond: [stillActive, "$resetAt", nextReset],
+              },
+            },
           },
-          resetAt: {
-            $cond: [stillActive, "$resetAt", nextReset],
-          },
-        },
-      },
-    ],
-    { upsert: true, returnDocument: "after", includeResultMetadata: false }
-  );
+        ],
+        { upsert: true, returnDocument: "after", includeResultMetadata: false }
+      );
+
+      if (bucket) break;
+    } catch (error) {
+      const duplicateKey =
+        error !== null &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === 11000;
+
+      if (!duplicateKey || attempt === 2) throw error;
+    }
+  }
 
   if (!bucket) {
     throw new Error("Unable to apply rate limit.");
