@@ -33,6 +33,7 @@ type AdminDocument = {
   status: "active" | "disabled";
   role?: unknown;
   createdAt?: Date;
+  sessionVersion?: number;
 };
 
 function getAdminSecret() {
@@ -75,8 +76,26 @@ export async function createAdminSession(admin: AdminUser) {
     throw new Error("Invalid administrator account.");
   }
 
+  const db = await getDatabase();
+  const storedAdmin = await db.collection<AdminDocument>("administrators").findOne(
+    { _id: new ObjectId(admin.id), status: "active" },
+    { projection: { sessionVersion: 1 } }
+  );
+
+  if (!storedAdmin) {
+    throw new Error("Unable to create a session for this administrator.");
+  }
+
+  const sessionVersion =
+    typeof storedAdmin.sessionVersion === "number" &&
+    Number.isInteger(storedAdmin.sessionVersion) &&
+    storedAdmin.sessionVersion >= 0
+      ? storedAdmin.sessionVersion
+      : 0;
+
   const token = await new SignJWT({
     type: "admin",
+    sessionVersion,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(admin.id)
@@ -107,7 +126,7 @@ export async function destroyAdminSession() {
   });
 }
 
-async function getAdminSessionId(): Promise<string | null> {
+async function getAdminSessionClaims(): Promise<{ id: string; sessionVersion: number } | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
 
@@ -121,21 +140,24 @@ async function getAdminSessionId(): Promise<string | null> {
     if (
       payload.type !== "admin" ||
       typeof payload.sub !== "string" ||
-      !isValidAdminId(payload.sub)
+      !isValidAdminId(payload.sub) ||
+      typeof payload.sessionVersion !== "number" ||
+      !Number.isInteger(payload.sessionVersion) ||
+      payload.sessionVersion < 0
     ) {
       return null;
     }
 
-    return payload.sub;
+    return { id: payload.sub, sessionVersion: payload.sessionVersion };
   } catch {
     return null;
   }
 }
 
 export async function getCurrentAdmin(): Promise<AdminUser | null> {
-  const adminId = await getAdminSessionId();
+  const claims = await getAdminSessionClaims();
 
-  if (!adminId) return null;
+  if (!claims) return null;
 
   try {
     const db = await getDatabase();
@@ -143,11 +165,22 @@ export async function getCurrentAdmin(): Promise<AdminUser | null> {
     const admin = await db
       .collection<AdminDocument>("administrators")
       .findOne({
-        _id: new ObjectId(adminId),
+        _id: new ObjectId(claims.id),
         status: "active",
       });
 
     if (!admin) return null;
+
+    const currentSessionVersion =
+      typeof admin.sessionVersion === "number" &&
+      Number.isInteger(admin.sessionVersion) &&
+      admin.sessionVersion >= 0
+        ? admin.sessionVersion
+        : 0;
+
+    if (currentSessionVersion !== claims.sessionVersion) {
+      return null;
+    }
 
     return {
       id: admin._id.toString(),
