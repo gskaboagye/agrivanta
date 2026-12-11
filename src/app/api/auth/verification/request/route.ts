@@ -111,10 +111,28 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    if (selectedPurpose === "registration" && user.accountVerified === true) {
+    const contactAlreadyVerified =
+      selectedChannel === "email"
+        ? user.emailVerified === true
+        : user.phoneVerified === true;
+
+    if (selectedPurpose === "registration" && contactAlreadyVerified) {
       return NextResponse.json(
-        { success: false, message: "This account has already been verified. Please log in." },
+        { success: false, message: "This contact method has already been verified." },
         { status: 409 }
+      );
+    }
+
+    const accountLimit = await consumeRateLimit({
+      scope: `verification-request-${selectedPurpose}-${selectedChannel}`,
+      identifier: email,
+      limit: 5,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!accountLimit.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many verification requests. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(accountLimit.retryAfterSeconds) } }
       );
     }
 
