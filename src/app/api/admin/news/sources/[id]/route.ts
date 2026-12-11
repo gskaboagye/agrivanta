@@ -76,14 +76,24 @@ export async function PATCH(
   } catch (error) {
     console.error("Update news source error:", error);
 
-    const message =
-      error instanceof Error ? error.message : "Unable to update news source.";
+    if (error instanceof Error && error.message === "ADMIN_UNAUTHORIZED") {
+      return NextResponse.json(
+        { success: false, message: "Administrator authentication required." },
+        { status: 401 }
+      );
+    }
 
-    const status = message === "ADMIN_UNAUTHORIZED" ? 401 : message === "ADMIN_FORBIDDEN" ? 403 : 500;
+    if (error instanceof Error && error.message === "ADMIN_FORBIDDEN") {
+      return NextResponse.json(
+        { success: false, message: "You do not have permission to perform this action." },
+        { status: 403 }
+      );
+    }
 
+    console.error("Update news source error:", error);
     return NextResponse.json(
-      { success: false, message: status === 401 ? "Unauthorized." : message },
-      { status }
+      { success: false, message: "Unable to update news source." },
+      { status: 500 }
     );
   }
 }
