@@ -55,6 +55,14 @@ export async function POST(request: NextRequest) {
 
     await requireAdminPermission("manage_agricultural_reports");
 
+    const contentLength = request.headers.get("content-length");
+    if (contentLength && Number(contentLength) > MAX_PDF_SIZE + 1024 * 1024) {
+      return NextResponse.json(
+        { success: false, message: "The upload request is too large." },
+        { status: 413 }
+      );
+    }
+
     const formData = await request.formData();
     const file = formData.get("file");
 
