@@ -1,6 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import cloudinary from "@/lib/cloudinary";
 
 
@@ -127,6 +128,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "Please log in to upload media." },
         { status: 401 }
+      );
+    }
+
+    const uploadLimit = await consumeRateLimit({
+      scope: "user-media-upload",
+      identifier: user.id,
+      limit: 30,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!uploadLimit.allowed) {
+      return NextResponse.json(
+        { error: "Too many uploads. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(uploadLimit.retryAfterSeconds) } }
       );
     }
 
