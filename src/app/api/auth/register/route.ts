@@ -94,6 +94,19 @@ export async function POST(request: Request) {
 
     email = emailResult.data;
 
+    const accountLimit = await consumeRateLimit({
+      scope: "registration-email",
+      identifier: email,
+      limit: 3,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!accountLimit.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many registration attempts for this email. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(accountLimit.retryAfterSeconds) } }
+      );
+    }
+
     const phoneResult = optionalPhoneSchema.safeParse(phone);
 
     if (!phoneResult.success) {
