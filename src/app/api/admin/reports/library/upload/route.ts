@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminPermission } from "@/lib/admin-auth";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import cloudinary from "@/lib/cloudinary";
 
 const MAX_PDF_SIZE = 20 * 1024 * 1024;
@@ -53,7 +54,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await requireAdminPermission("manage_agricultural_reports");
+    const admin = await requireAdminPermission("manage_agricultural_reports");
+
+    const uploadLimit = await consumeRateLimit({
+      scope: "admin-report-pdf-upload",
+      identifier: admin.id,
+      limit: 10,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!uploadLimit.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many uploads. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(uploadLimit.retryAfterSeconds) } }
+      );
+    }
 
     const contentLength = request.headers.get("content-length");
     const declaredLength = contentLength === null ? null : Number(contentLength);
