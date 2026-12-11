@@ -43,7 +43,10 @@ async function main() {
 
     const result = await administrators.updateOne(
       { _id: admin._id },
-      { $set: { passwordHash, updatedAt: new Date() } }
+      {
+        $set: { passwordHash, updatedAt: new Date() },
+        $inc: { sessionVersion: 1 },
+      }
     );
 
     if (result.modifiedCount !== 1) {
