@@ -70,7 +70,8 @@ export async function POST(request: Request) {
       !email ||
       email.length > 254 ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-      !password
+      !password ||
+      new TextEncoder().encode(password).length > 72
     ) {
       return NextResponse.json(
         { message: "Enter a valid email address and password." },
