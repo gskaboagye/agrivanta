@@ -169,6 +169,7 @@ export async function POST(request: Request) {
       email,
       passwordHash,
       status: "active",
+      sessionVersion: 0,
       createdAt: now,
       updatedAt: now,
       createdBy: "initial-setup",
