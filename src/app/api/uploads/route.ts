@@ -130,6 +130,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const contentLength = request.headers.get("content-length");
+    if (contentLength) {
+      const declaredLength = Number(contentLength);
+      const maximumRequestSize = MAX_VIDEO_SIZE + 1024 * 1024;
+      if (!Number.isFinite(declaredLength) || declaredLength < 0 || declaredLength > maximumRequestSize) {
+        return NextResponse.json(
+          { error: "The upload request is too large." },
+          { status: 413 }
+        );
+      }
+    }
+
     const formData = await request.formData();
     const file = formData.get("file");
 
