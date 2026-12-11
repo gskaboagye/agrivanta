@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 import { getDatabase } from "@/lib/mongodb";
 
 type RateLimitDocument = {
@@ -33,12 +34,17 @@ function digest(value: string) {
 }
 
 export function getRequestClientAddress(request: Request) {
+  // Only trust x-real-ip when the deployment ingress overwrites it.
+  // Do not use the left-most x-forwarded-for value: clients can sometimes
+  // supply that value themselves and rotate identities to evade limits.
   const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
 
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
+  if (realIp && isIP(realIp)) {
+    return realIp;
+  }
 
+  // A shared fallback is intentionally safer than trusting an unverified
+  // client-supplied address. Configure a trusted ingress to set x-real-ip.
   return "unknown";
 }
 
