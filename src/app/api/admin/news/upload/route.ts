@@ -11,6 +11,33 @@ const IMAGE_TYPES = new Set([
   "image/avif",
 ]);
 
+function hasValidImageSignature(buffer: Buffer, mimeType: string) {
+  if (mimeType === "image/jpeg") {
+    return buffer.length >= 3 &&
+      buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+
+  if (mimeType === "image/png") {
+    return buffer.subarray(0, 8).equals(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    );
+  }
+
+  if (mimeType === "image/webp") {
+    return buffer.length >= 12 &&
+      buffer.toString("ascii", 0, 4) === "RIFF" &&
+      buffer.toString("ascii", 8, 12) === "WEBP";
+  }
+
+  if (mimeType === "image/avif") {
+    return buffer.length >= 12 &&
+      buffer.toString("ascii", 4, 8) === "ftyp" &&
+      ["avif", "avis"].includes(buffer.toString("ascii", 8, 12));
+  }
+
+  return false;
+}
+
 function uploadToCloudinary(buffer: Buffer): Promise<{
   secure_url: string;
   public_id: string;
@@ -105,7 +132,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const contentLength = request.headers.get("content-length");
+    if (contentLength && Number(contentLength) > MAX_IMAGE_SIZE + 1024 * 1024) {
+      return NextResponse.json(
+        { success: false, message: "The upload request is too large." },
+        { status: 413 }
+      );
+    }
+
     const buffer = Buffer.from(await file.arrayBuffer());
+
+    if (!hasValidImageSignature(buffer, file.type)) {
+      return NextResponse.json(
+        { success: false, message: "The selected file does not match its declared image type." },
+        { status: 415 }
+      );
+    }
+
     const uploaded = await uploadToCloudinary(buffer);
 
     return NextResponse.json(
