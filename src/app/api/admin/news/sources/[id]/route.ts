@@ -5,14 +5,7 @@ import { requireAdminPermission } from "@/lib/admin-auth";
 
 function isSameOrigin(request: NextRequest) {
   const origin = request.headers.get("origin");
-
-  if (!origin) return false;
-
-  try {
-    return new URL(origin).host === request.headers.get("host");
-  } catch {
-    return false;
-  }
+  return Boolean(origin && origin === request.nextUrl.origin);
 }
 
 export async function PATCH(
