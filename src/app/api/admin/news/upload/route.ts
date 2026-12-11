@@ -133,7 +133,11 @@ export async function POST(request: NextRequest) {
     }
 
     const contentLength = request.headers.get("content-length");
-    if (contentLength && Number(contentLength) > MAX_IMAGE_SIZE + 1024 * 1024) {
+    const declaredLength = contentLength === null ? null : Number(contentLength);
+    if (
+      declaredLength !== null &&
+      (!Number.isFinite(declaredLength) || declaredLength < 0 || declaredLength > MAX_IMAGE_SIZE + 1024 * 1024)
+    ) {
       return NextResponse.json(
         { success: false, message: "The upload request is too large." },
         { status: 413 }
