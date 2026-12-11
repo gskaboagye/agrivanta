@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminPermission } from "@/lib/admin-auth";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import cloudinary from "@/lib/cloudinary";
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
@@ -93,7 +94,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await requireAdminPermission("manage_news");
+    const admin = await requireAdminPermission("manage_news");
+
+    const uploadLimit = await consumeRateLimit({
+      scope: "admin-news-image-upload",
+      identifier: admin.id,
+      limit: 15,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!uploadLimit.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many uploads. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(uploadLimit.retryAfterSeconds) } }
+      );
+    }
 
     const formData = await request.formData();
     const file = formData.get("file");
